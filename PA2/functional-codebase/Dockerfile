@@ -22,6 +22,8 @@ RUN mvn -B -q package -DskipTests
 FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app
 COPY --from=build /workspace/target/helpdesk-hub-functional-*.jar app.jar
+RUN addgroup -S app && adduser -S -G app app && chown app:app /app/app.jar
+USER app
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --retries=5 \
   CMD wget -qO- http://localhost:8080/actuator/health || exit 1

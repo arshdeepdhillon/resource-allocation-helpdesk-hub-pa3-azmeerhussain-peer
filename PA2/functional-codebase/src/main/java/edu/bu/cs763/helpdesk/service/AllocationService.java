@@ -29,6 +29,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import edu.bu.cs763.helpdesk.repository.TicketRepository;
+import edu.bu.cs763.helpdesk.security.Caller;
+import edu.bu.cs763.helpdesk.security.ForbiddenException;
+import org.springframework.security.core.Authentication;
+import edu.bu.cs763.helpdesk.domain.Ticket;
+import java.util.Set;
 
 @Service
 public class AllocationService {
@@ -38,12 +44,36 @@ public class AllocationService {
     private final AllocationRepository allocationRepository;
     private final AssetRepository assetRepository;
     private final AssetService assetService;
+    private final TicketRepository ticketRepository;
 
     public AllocationService(AllocationRepository allocationRepository, AssetRepository assetRepository,
-                             AssetService assetService) {
+                             AssetService assetService, TicketRepository ticketRepository) {
         this.allocationRepository = allocationRepository;
         this.assetRepository = assetRepository;
         this.assetService = assetService;
+        this.ticketRepository = ticketRepository;
+    }
+
+    public AllocationSummary activeFor(String courseId, String labId, Authentication authentication) {
+        AllocationSummary summary = activeFor(courseId, labId);
+        if (Caller.isAdmin(authentication)) return summary;
+        if (!Caller.isFaculty(authentication)) throw new ForbiddenException("No allocation read role");
+        String sub = Caller.sub(authentication);
+        Set<String> courses = ticketRepository.findAll().stream()
+            .filter(t -> sub.equals(t.getRequesterSub()) && t.getCourseId() != null)
+            .map(Ticket::getCourseId).collect(java.util.stream.Collectors.toSet());
+        Set<String> labs = ticketRepository.findAll().stream()
+            .filter(t -> sub.equals(t.getRequesterSub()) && t.getLabId() != null)
+            .map(Ticket::getLabId).collect(java.util.stream.Collectors.toSet());
+        List<Allocation> visible = summary.allocations().stream()
+            .filter(a -> (a.getCourseId() != null && courses.contains(a.getCourseId()))
+                      || (a.getLabId() != null && labs.contains(a.getLabId())))
+            .toList();
+        return new AllocationSummary(courseId, labId, visible.size(),
+            visible.stream().filter(a -> a.getCategory()!=null && a.getCategory().isPhysical()).mapToInt(Allocation::getQuantity).sum(),
+            visible.stream().filter(a -> a.getStatus()==AllocationStatus.OVERDUE).mapToInt(Allocation::getQuantity).sum(),
+            visible.stream().map(Allocation::getVoucherAmount).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add),
+            List.of(), visible);
     }
 
     /** Active allocations, checked-out metrics and assigned software keys for a course and/or lab. */

@@ -16,6 +16,13 @@ package edu.bu.cs763.helpdesk.web.dto;
 
 import java.math.BigDecimal;
 import java.util.UUID;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 
-public record TicketItemRequest(UUID assetId, Integer quantity, BigDecimal voucherAmount) {
+public record TicketItemRequest(
+        @NotNull UUID assetId,
+        @Min(1) @Max(50) Integer quantity,
+        @DecimalMin("0.01") BigDecimal voucherAmount) {
 }

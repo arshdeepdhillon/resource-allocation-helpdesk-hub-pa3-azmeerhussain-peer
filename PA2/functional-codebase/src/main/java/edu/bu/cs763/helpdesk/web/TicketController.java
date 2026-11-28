@@ -34,6 +34,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/v1/assets/tickets")
@@ -46,8 +48,8 @@ public class TicketController {
     }
 
     @PostMapping
-    public ResponseEntity<Ticket> create(@RequestBody TicketRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(ticketService.create(request));
+    public ResponseEntity<Ticket> create(@Valid @RequestBody TicketRequest request, Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ticketService.create(request, authentication));
     }
 
     @GetMapping
@@ -55,30 +57,33 @@ public class TicketController {
                                @RequestParam(required = false) String courseId,
                                @RequestParam(required = false) String labId,
                                @RequestParam(required = false) String projectName,
-                               @RequestParam(required = false) UUID assetId) {
-        return ticketService.search(status, courseId, labId, projectName, assetId);
+                               @RequestParam(required = false) UUID assetId,
+                               Authentication authentication) {
+        return ticketService.search(status, courseId, labId, projectName, assetId, authentication);
     }
 
     @GetMapping("/{ticketId}")
-    public TicketDetails get(@PathVariable UUID ticketId) {
-        return ticketService.details(ticketId);
+    public TicketDetails get(@PathVariable UUID ticketId, Authentication authentication) {
+        return ticketService.details(ticketId, authentication);
     }
 
     @PutMapping("/{ticketId}")
-    public Ticket update(@PathVariable UUID ticketId, @RequestBody TicketRequest request) {
-        return ticketService.update(ticketId, request);
+    public Ticket update(@PathVariable UUID ticketId, @Valid @RequestBody TicketRequest request, Authentication authentication) {
+        return ticketService.update(ticketId, request, authentication);
     }
 
     @DeleteMapping("/{ticketId}")
-    public ResponseEntity<Void> delete(@PathVariable UUID ticketId) {
-        ticketService.delete(ticketId);
+    public ResponseEntity<Void> delete(@PathVariable UUID ticketId, Authentication authentication) {
+        ticketService.delete(ticketId, authentication);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{ticketId}/allocate")
     public ResponseEntity<List<Allocation>> allocate(@PathVariable UUID ticketId,
-                                                     @RequestBody(required = false) AllocateRequest request) {
-        List<Allocation> allocations = ticketService.allocate(ticketId, request == null ? null : request.allocatedBy());
+                                                     @RequestBody(required = false) AllocateRequest request,
+                                                     Authentication authentication) {
+        List<Allocation> allocations = ticketService.allocate(ticketId,
+                request == null ? null : request.allocatedBy(), authentication);
         return ResponseEntity.status(HttpStatus.CREATED).body(allocations);
     }
 }
