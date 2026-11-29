@@ -16,6 +16,10 @@ package edu.bu.cs763.helpdesk.web.dto;
 
 import edu.bu.cs763.helpdesk.domain.TicketStatus;
 import java.util.List;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 /**
  * Used for both creating a ticket (POST) and updating one (PUT).
@@ -23,12 +27,18 @@ import java.util.List;
  * (APPROVED / REJECTED / CLOSED) and {@code reviewedBy} records who signed off.
  */
 public record TicketRequest(
+        @Size(max=200)
         String requesterName,
         String requesterRole,
+        @Size(max=50)
         String courseId,
+        @Size(max=50)
         String labId,
+        @Size(max=200)
         String projectName,
+        @Size(max=2000)
         String justification,
+        @Size(min=1,max=20) @Valid
         List<TicketItemRequest> items,
         TicketStatus status,
         String reviewedBy,

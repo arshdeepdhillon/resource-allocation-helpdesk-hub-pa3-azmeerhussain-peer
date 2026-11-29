@@ -17,17 +17,21 @@ package edu.bu.cs763.helpdesk.web.dto;
 import edu.bu.cs763.helpdesk.domain.AssetCategory;
 import edu.bu.cs763.helpdesk.domain.AssetStatus;
 import java.math.BigDecimal;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 
 public record AssetRequest(
-        String name,
+        @Size(max=200) String name,
         AssetCategory category,
-        Integer totalStock,
-        Integer availableStock,
+        @Min(1) @Max(100000) Integer totalStock,
+        @Min(0) @Max(100000) Integer availableStock,
         AssetStatus status,
         String departmentProgram,
         String courseId,
         String labId,
-        BigDecimal voucherBalance,
-        String licenseKey,
-        Integer maxCheckoutDays) {
+        @DecimalMin("0.01") BigDecimal voucherBalance,
+        @Size(max=255) String licenseKey,
+        @Min(1) @Max(365) Integer maxCheckoutDays) {
 }

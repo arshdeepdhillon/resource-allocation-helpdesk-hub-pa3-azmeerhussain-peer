@@ -11,6 +11,9 @@
 # Confidence         : Medium
 # ======================================================================================
 spring:
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   application:
     name: helpdesk-hub
   datasource:
@@ -23,6 +26,18 @@ spring:
   sql:
     init:
       mode: always
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://127.0.0.1:65535/.well-known/jwks.json
+
+security:
+  jwt:
+    issuer: https://cs763-mock-issuer
+    audience: cs763-helpdesk
+  field-encryption:
+    key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
 helpdesk:
   seed: false

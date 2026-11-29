@@ -26,11 +26,13 @@ CREATE TABLE IF NOT EXISTS asset (
     license_key        VARCHAR(255),
     max_checkout_days  INTEGER,
     created_at         TIMESTAMP WITH TIME ZONE,
-    updated_at         TIMESTAMP WITH TIME ZONE
+    updated_at         TIMESTAMP WITH TIME ZONE,
+    version            BIGINT
 );
 
 CREATE TABLE IF NOT EXISTS ticket (
     id             UUID PRIMARY KEY,
+    requester_sub  VARCHAR(255),
     requester_name VARCHAR(200),
     requester_role VARCHAR(50),
     course_id      VARCHAR(50),
@@ -44,7 +46,8 @@ CREATE TABLE IF NOT EXISTS ticket (
     allocated_by   VARCHAR(200),
     allocated_at   TIMESTAMP WITH TIME ZONE,
     created_at     TIMESTAMP WITH TIME ZONE,
-    updated_at     TIMESTAMP WITH TIME ZONE
+    updated_at     TIMESTAMP WITH TIME ZONE,
+    version        BIGINT
 );
 
 CREATE TABLE IF NOT EXISTS ticket_item (
@@ -79,5 +82,6 @@ CREATE TABLE IF NOT EXISTS allocation (
     status         VARCHAR(30),
     checked_out_at TIMESTAMP WITH TIME ZONE,
     due_at         TIMESTAMP WITH TIME ZONE,
-    returned_at    TIMESTAMP WITH TIME ZONE
+    returned_at    TIMESTAMP WITH TIME ZONE,
+    version        BIGINT
 );

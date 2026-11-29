@@ -11,12 +11,15 @@
 # Confidence         : Medium
 # ======================================================================================
 spring:
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true
   application:
     name: helpdesk-hub
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/helpdesk}
     username: ${DB_USERNAME:helpdesk}
-    password: ${DB_PASSWORD:helpdesk}
+    password: ${DB_PASSWORD:?Set DB_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: none
@@ -24,12 +27,24 @@ spring:
   sql:
     init:
       mode: always
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${JWT_JWK_SET_URI:${JWT_JWKS_URI:}}
 
 server:
   port: 8080
 
 helpdesk:
   seed: ${HELPDESK_SEED:false}
+
+security:
+  jwt:
+    issuer: ${JWT_ISSUER:}
+    audience: ${JWT_AUDIENCE:}
+  field-encryption:
+    key: ${FIELD_ENCRYPTION_KEY:}
 
 management:
   endpoints:

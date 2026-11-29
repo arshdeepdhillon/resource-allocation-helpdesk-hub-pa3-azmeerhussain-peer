@@ -47,6 +47,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import edu.bu.cs763.helpdesk.security.Caller;
+import edu.bu.cs763.helpdesk.security.FieldEncryption;
+import edu.bu.cs763.helpdesk.security.ForbiddenException;
+import org.springframework.security.core.Authentication;
 
 @Service
 public class TicketService {
@@ -66,15 +70,28 @@ public class TicketService {
     private final AssetRepository assetRepository;
     private final AllocationRepository allocationRepository;
     private final AssetService assetService;
+    private final FieldEncryption fieldEncryption;
 
     public TicketService(TicketRepository ticketRepository, TicketEventRepository eventRepository,
                          AssetRepository assetRepository, AllocationRepository allocationRepository,
-                         AssetService assetService) {
+                         AssetService assetService, FieldEncryption fieldEncryption) {
         this.ticketRepository = ticketRepository;
         this.eventRepository = eventRepository;
         this.assetRepository = assetRepository;
         this.allocationRepository = allocationRepository;
         this.assetService = assetService;
+        this.fieldEncryption = fieldEncryption;
+    }
+
+    @Transactional
+    public Ticket create(TicketRequest request, Authentication authentication) {
+        if (!Caller.isFaculty(authentication)) throw new ForbiddenException("Only faculty_instructor may create tickets");
+        String sub = Caller.sub(authentication);
+        Ticket ticket = create(request);
+        ticket.setRequesterSub(sub);
+        ticket.setRequesterRole("faculty_instructor");
+        ticket = ticketRepository.save(ticket);
+        return ticket;
     }
 
     @Transactional
@@ -124,6 +141,15 @@ public class TicketService {
         return ticketRepository.findAll(spec, Sort.by("createdAt"));
     }
 
+    public List<Ticket> search(TicketStatus status, String courseId, String labId, String projectName,
+                               UUID assetId, Authentication authentication) {
+        List<Ticket> found = search(status, courseId, labId, projectName, assetId);
+        if (Caller.isAdmin(authentication)) return found;
+        if (!Caller.isFaculty(authentication)) throw new ForbiddenException("Authenticated caller has no ticket role");
+        String sub = Caller.sub(authentication);
+        return found.stream().filter(t -> sub.equals(t.getRequesterSub())).toList();
+    }
+
     public Ticket get(UUID id) {
         return ticketRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Ticket not found: " + id));
@@ -145,6 +171,15 @@ public class TicketService {
         TicketDetails.Metrics metrics = new TicketDetails.Metrics(
                 ticket.getItems().size(), totalQuantity, totalVoucher, hoursOpen, history.size());
         return new TicketDetails(ticket, history, allocations, metrics);
+    }
+
+    public TicketDetails details(UUID id, Authentication authentication) {
+        Ticket ticket = get(id);
+        if (!Caller.isAdmin(authentication) &&
+            !(Caller.isFaculty(authentication) && Caller.sub(authentication).equals(ticket.getRequesterSub()))) {
+            throw new ForbiddenException("Ticket is not owned by caller");
+        }
+        return details(id);
     }
 
     /**
@@ -189,7 +224,29 @@ public class TicketService {
         return saved;
     }
 
+    @Transactional
+    public Ticket update(UUID id, TicketRequest request, Authentication authentication) {
+        Ticket ticket = get(id);
+        if (request.status() != null && request.status() != ticket.getStatus()) {
+            if (!Caller.isAdmin(authentication)) throw new ForbiddenException("Only admin may approve or reject tickets");
+            String actor = Caller.sub(authentication);
+            return transition(ticket, request, actor);
+        }
+        if (!Caller.isAdmin(authentication) &&
+            !(Caller.isFaculty(authentication) && Caller.sub(authentication).equals(ticket.getRequesterSub()))) {
+            throw new ForbiddenException("Ticket is not owned by caller");
+        }
+        if (!Caller.isAdmin(authentication) && ticket.getStatus() != TicketStatus.PENDING) {
+            throw new ConflictException("Only PENDING tickets can be edited");
+        }
+        return update(id, request);
+    }
+
     private Ticket transition(Ticket ticket, TicketRequest request) {
+        return transition(ticket, request, request.reviewedBy());
+    }
+
+    private Ticket transition(Ticket ticket, TicketRequest request, String actor) {
         TicketStatus from = ticket.getStatus();
         TicketStatus to = request.status();
         if (!TRANSITIONS.getOrDefault(from, Set.of()).contains(to)) {
@@ -197,7 +254,7 @@ public class TicketService {
                     + (to == TicketStatus.ALLOCATED ? " (use POST /allocate)" : ""));
         }
         ticket.setStatus(to);
-        ticket.setReviewedBy(request.reviewedBy());
+        ticket.setReviewedBy(actor);
         ticket.setReviewNote(request.reviewNote());
         ticket.setReviewedAt(Instant.now());
         ticket.setUpdatedAt(Instant.now());
@@ -215,9 +272,19 @@ public class TicketService {
                     }
                 });
             }
+        } else if (to == TicketStatus.REJECTED) {
+            for (TicketItem item : ticket.getItems()) {
+                assetRepository.findById(item.getAssetId()).ifPresent(asset -> {
+                    if (asset.getCategory() != null && asset.getCategory().isPhysical()
+                            && asset.getStatus() == AssetStatus.RESERVED) {
+                        asset.setStatus(AssetStatus.AVAILABLE);
+                        assetRepository.save(asset);
+                    }
+                });
+            }
         }
-        recordEvent(ticket.getId(), from, to, request.reviewedBy(), request.reviewNote());
-        log.info("Ticket transition id={} {} -> {} by={}", ticket.getId(), from, to, request.reviewedBy());
+        recordEvent(ticket.getId(), from, to, actor, request.reviewNote());
+        log.info("Ticket transition id={} {} -> {} by={}", ticket.getId(), from, to, actor);
         return saved;
     }
 
@@ -230,6 +297,16 @@ public class TicketService {
         eventRepository.deleteByTicketId(id);
         ticketRepository.delete(ticket);
         log.info("Ticket deleted id={}", id);
+    }
+
+    @Transactional
+    public void delete(UUID id, Authentication authentication) {
+        Ticket ticket = get(id);
+        if (!Caller.isAdmin(authentication) &&
+            !(Caller.isFaculty(authentication) && Caller.sub(authentication).equals(ticket.getRequesterSub()))) {
+            throw new ForbiddenException("Ticket is not owned by caller");
+        }
+        delete(id);
     }
 
     /**
@@ -246,9 +323,12 @@ public class TicketService {
         Instant now = Instant.now();
 
         for (TicketItem item : ticket.getItems()) {
-            Asset asset = assetRepository.findById(item.getAssetId())
+            Asset asset = assetRepository.findLockedById(item.getAssetId())
                     .orElseThrow(() -> new NotFoundException("Asset not found: " + item.getAssetId()));
             int quantity = item.getQuantity() == null ? 1 : item.getQuantity();
+            if (quantity < 1 || quantity > 50) {
+                throw new ConflictException("Invalid requested quantity");
+            }
 
             Allocation allocation = new Allocation();
             allocation.setTicketId(ticket.getId());
@@ -263,6 +343,9 @@ public class TicketService {
 
             if (asset.getCategory() == AssetCategory.CLOUD_VOUCHER) {
                 BigDecimal amount = item.getVoucherAmount() == null ? BigDecimal.ZERO : item.getVoucherAmount();
+                if (amount.signum() <= 0 || amount.compareTo(new BigDecimal("100000")) > 0) {
+                    throw new ConflictException("Invalid voucher amount");
+                }
                 BigDecimal balance = asset.getVoucherBalance() == null ? BigDecimal.ZERO : asset.getVoucherBalance();
                 BigDecimal remaining = balance.subtract(amount);
                 if (remaining.signum() < 0) {
@@ -271,7 +354,7 @@ public class TicketService {
                 }
                 asset.setVoucherBalance(remaining);
                 allocation.setVoucherAmount(amount);
-                allocation.setIssuedToken("VCH-" + randomToken());
+                allocation.setIssuedToken(fieldEncryption.encrypt("VCH-" + randomToken()));
             } else {
                 int available = asset.getAvailableStock() == null ? 0 : asset.getAvailableStock();
                 if (available < quantity) {
@@ -280,9 +363,10 @@ public class TicketService {
                 }
                 asset.setAvailableStock(available - quantity);
                 if (asset.getCategory() == AssetCategory.SOFTWARE_LICENSE) {
-                    allocation.setIssuedToken(asset.getLicenseKey());
+                    String poolKey = fieldEncryption.decrypt(asset.getLicenseKey());
+                    allocation.setIssuedToken(fieldEncryption.encrypt(poolKey + "-" + randomToken()));
                 } else {
-                    allocation.setIssuedToken("HW-" + randomToken());
+                    allocation.setIssuedToken(fieldEncryption.encrypt("HW-" + randomToken()));
                     int days = asset.getMaxCheckoutDays() == null ? 14 : asset.getMaxCheckoutDays();
                     allocation.setDueAt(now.plus(days, ChronoUnit.DAYS));
                 }
@@ -306,6 +390,14 @@ public class TicketService {
                 created.size() + " allocation(s) executed");
         log.info("Ticket allocated id={} allocations={} by={}", ticket.getId(), created.size(), allocatedBy);
         return created;
+    }
+
+    @Transactional
+    public List<Allocation> allocate(UUID id, String ignoredAllocatedBy, Authentication authentication) {
+        if (!Caller.isAdmin(authentication)) {
+            throw new ForbiddenException("Only admin may allocate tickets");
+        }
+        return allocate(id, Caller.sub(authentication));
     }
 
     private void addItems(Ticket ticket, List<TicketItemRequest> items) {

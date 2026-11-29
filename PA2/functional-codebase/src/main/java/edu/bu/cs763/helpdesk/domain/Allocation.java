@@ -18,6 +18,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Table(name = "allocation")
@@ -44,6 +45,7 @@ public class Allocation {
 
     private BigDecimal voucherAmount;
 
+    @JsonIgnore
     private String issuedToken;
 
     @Enumerated(EnumType.STRING)
@@ -54,6 +56,9 @@ public class Allocation {
     private Instant dueAt;
 
     private Instant returnedAt;
+
+    @Version
+    private Long version;
 
     /**
      * Check-out duration in hours (until return, or until now while still out).

@@ -18,6 +18,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Table(name = "asset")
@@ -47,6 +48,7 @@ public class Asset {
 
     private BigDecimal voucherBalance;
 
+    @JsonIgnore
     private String licenseKey;
 
     private Integer maxCheckoutDays;
@@ -54,6 +56,9 @@ public class Asset {
     private Instant createdAt;
 
     private Instant updatedAt;
+
+    @Version
+    private Long version;
 
 
     public UUID getId() {

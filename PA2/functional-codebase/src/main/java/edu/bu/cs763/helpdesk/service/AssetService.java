@@ -33,6 +33,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import edu.bu.cs763.helpdesk.security.Caller;
+import edu.bu.cs763.helpdesk.security.FieldEncryption;
+import edu.bu.cs763.helpdesk.security.ForbiddenException;
+import org.springframework.security.core.Authentication;
 
 @Service
 public class AssetService {
@@ -42,10 +46,19 @@ public class AssetService {
 
     private final AssetRepository assetRepository;
     private final AllocationRepository allocationRepository;
+    private final FieldEncryption fieldEncryption;
 
-    public AssetService(AssetRepository assetRepository, AllocationRepository allocationRepository) {
+    public AssetService(AssetRepository assetRepository, AllocationRepository allocationRepository,
+                        FieldEncryption fieldEncryption) {
         this.assetRepository = assetRepository;
         this.allocationRepository = allocationRepository;
+        this.fieldEncryption = fieldEncryption;
+    }
+
+    @Transactional
+    public Asset create(AssetRequest request, Authentication authentication) {
+        if (!Caller.isAdmin(authentication)) throw new ForbiddenException("Only admin may manage assets");
+        return create(request);
     }
 
     @Transactional
@@ -67,9 +80,9 @@ public class AssetService {
             asset.setStatus(AssetStatus.AVAILABLE);
         }
         Asset saved = assetRepository.save(asset);
-        log.info("Asset created id={} name={} category={} stock={} balance={} licenseKey={}",
+        log.info("Asset created id={} name={} category={} stock={} balance={}",
                 saved.getId(), saved.getName(), saved.getCategory(), saved.getTotalStock(),
-                saved.getVoucherBalance(), saved.getLicenseKey());
+                saved.getVoucherBalance());
         return saved;
     }
 
@@ -108,17 +121,37 @@ public class AssetService {
     @Transactional
     public Asset update(UUID id, AssetRequest request) {
         Asset asset = get(id);
-        apply(asset, request);
+        if (request.availableStock() != null || request.status() != null ||
+            request.licenseKey() != null) {
+            throw new ConflictException("Stock, status, and license keys require dedicated operations");
+        }
+        applyMetadata(asset, request);
         asset.setUpdatedAt(Instant.now());
         log.info("Asset updated id={}", id);
         return assetRepository.save(asset);
     }
 
     @Transactional
+    public Asset update(UUID id, AssetRequest request, Authentication authentication) {
+        if (!Caller.isAdmin(authentication)) throw new ForbiddenException("Only admin may manage assets");
+        return update(id, request);
+    }
+
+    @Transactional
     public void delete(UUID id) {
         Asset asset = get(id);
+        if (allocationRepository.existsByAssetIdAndStatusIn(id,
+                List.of(AllocationStatus.ACTIVE, AllocationStatus.OVERDUE))) {
+            throw new ConflictException("Asset has outstanding allocations");
+        }
         assetRepository.delete(asset);
         log.info("Asset deleted id={} name={}", id, asset.getName());
+    }
+
+    @Transactional
+    public void delete(UUID id, Authentication authentication) {
+        if (!Caller.isAdmin(authentication)) throw new ForbiddenException("Only admin may manage assets");
+        delete(id);
     }
 
     /**
@@ -160,6 +193,12 @@ public class AssetService {
         log.info("Asset returned assetId={} allocationId={} quantity={} durationHours={}",
                 assetId, allocation.getId(), allocation.getQuantity(), allocation.getCheckoutDurationHours());
         return allocation;
+    }
+
+    @Transactional
+    public Allocation returnAsset(UUID assetId, UUID allocationId, Authentication authentication) {
+        if (!Caller.isAdmin(authentication)) throw new ForbiddenException("Only admin may process returns");
+        return returnAsset(assetId, allocationId);
     }
 
     /** Recalculates the asset status flag from stock and outstanding allocations. */
@@ -209,10 +248,21 @@ public class AssetService {
             asset.setVoucherBalance(r.voucherBalance());
         }
         if (r.licenseKey() != null) {
-            asset.setLicenseKey(r.licenseKey());
+            asset.setLicenseKey(fieldEncryption.encrypt(r.licenseKey()));
         }
         if (r.maxCheckoutDays() != null) {
             asset.setMaxCheckoutDays(r.maxCheckoutDays());
         }
+    }
+
+    private void applyMetadata(Asset asset, AssetRequest r) {
+        if (r.name() != null) asset.setName(r.name());
+        if (r.category() != null) asset.setCategory(r.category());
+        if (r.totalStock() != null) asset.setTotalStock(r.totalStock());
+        if (r.departmentProgram() != null) asset.setDepartmentProgram(r.departmentProgram());
+        if (r.courseId() != null) asset.setCourseId(r.courseId());
+        if (r.labId() != null) asset.setLabId(r.labId());
+        if (r.voucherBalance() != null) asset.setVoucherBalance(r.voucherBalance());
+        if (r.maxCheckoutDays() != null) asset.setMaxCheckoutDays(r.maxCheckoutDays());
     }
 }

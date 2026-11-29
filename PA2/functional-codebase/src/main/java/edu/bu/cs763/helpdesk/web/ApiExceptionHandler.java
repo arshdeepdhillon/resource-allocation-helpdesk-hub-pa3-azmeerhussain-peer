@@ -22,6 +22,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import edu.bu.cs763.helpdesk.security.ForbiddenException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -33,7 +35,17 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<Map<String, Object>> conflict(ConflictException e) {
-        return body(HttpStatus.CONFLICT, e.getMessage());
+        return body(HttpStatus.CONFLICT, "The request conflicts with the current resource state");
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<Map<String,Object>> forbidden(ForbiddenException e) {
+        return body(HttpStatus.FORBIDDEN, "Caller is not authorized");
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String,Object>> invalid(MethodArgumentNotValidException e) {
+        return body(HttpStatus.BAD_REQUEST, "Malformed request");
     }
 
     private ResponseEntity<Map<String, Object>> body(HttpStatus status, String message) {

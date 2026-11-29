@@ -29,6 +29,8 @@ public class Ticket {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    private String requesterSub;
+
     private String requesterName;
 
     private String requesterRole;
@@ -58,6 +60,9 @@ public class Ticket {
 
     private Instant updatedAt;
 
+    @Version
+    private Long version;
+
     @OneToMany(mappedBy = "ticket", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     private List<TicketItem> items = new ArrayList<>();
 
@@ -65,6 +70,9 @@ public class Ticket {
     public UUID getId() {
         return id;
     }
+
+    public String getRequesterSub() { return requesterSub; }
+    public void setRequesterSub(String requesterSub) { this.requesterSub = requesterSub; }
 
     public void setId(UUID id) {
         this.id = id;

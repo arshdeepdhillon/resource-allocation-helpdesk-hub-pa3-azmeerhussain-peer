@@ -36,6 +36,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.Authentication;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/v1/assets")
@@ -50,8 +52,8 @@ public class AssetController {
     }
 
     @PostMapping
-    public ResponseEntity<Asset> create(@RequestBody AssetRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(assetService.create(request));
+    public ResponseEntity<Asset> create(@Valid @RequestBody AssetRequest request, Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(assetService.create(request, authentication));
     }
 
     @GetMapping
@@ -66,8 +68,9 @@ public class AssetController {
 
     @GetMapping("/allocations")
     public AllocationSummary allocations(@RequestParam(required = false) String courseId,
-                                         @RequestParam(required = false) String labId) {
-        return allocationService.activeFor(courseId, labId);
+                                         @RequestParam(required = false) String labId,
+                                         Authentication authentication) {
+        return allocationService.activeFor(courseId, labId, authentication);
     }
 
     @GetMapping("/{assetId}")
@@ -76,19 +79,21 @@ public class AssetController {
     }
 
     @PutMapping("/{assetId}")
-    public Asset update(@PathVariable UUID assetId, @RequestBody AssetRequest request) {
-        return assetService.update(assetId, request);
+    public Asset update(@PathVariable UUID assetId, @Valid @RequestBody AssetRequest request,
+                        Authentication authentication) {
+        return assetService.update(assetId, request, authentication);
     }
 
     @DeleteMapping("/{assetId}")
-    public ResponseEntity<Void> delete(@PathVariable UUID assetId) {
-        assetService.delete(assetId);
+    public ResponseEntity<Void> delete(@PathVariable UUID assetId, Authentication authentication) {
+        assetService.delete(assetId, authentication);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{assetId}/return")
     public Allocation returnAsset(@PathVariable UUID assetId,
-                                  @RequestBody(required = false) ReturnRequest request) {
-        return assetService.returnAsset(assetId, request == null ? null : request.allocationId());
+                                  @RequestBody(required = false) ReturnRequest request,
+                                  Authentication authentication) {
+        return assetService.returnAsset(assetId, request == null ? null : request.allocationId(), authentication);
     }
 }

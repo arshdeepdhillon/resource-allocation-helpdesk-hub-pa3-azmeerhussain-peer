@@ -31,6 +31,7 @@ public interface AllocationRepository extends JpaRepository<Allocation, UUID> {
     List<Allocation> findByStatusAndDueAtBefore(AllocationStatus status, Instant cutoff);
 
     boolean existsByAssetIdAndStatus(UUID assetId, AllocationStatus status);
+    boolean existsByAssetIdAndStatusIn(UUID assetId, Collection<AllocationStatus> statuses);
 
     List<Allocation> findByTicketId(UUID ticketId);
 }
